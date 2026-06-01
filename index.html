@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Command Center</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3340;
+    --txt:#e6edf3; --dim:#8b949e; --accent:#58a6ff;
+    --planned:#8b949e; --progress:#d29922; --done:#3fb950; --broken:#f85149;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--txt)}
+  header{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;
+         align-items:baseline;gap:14px;flex-wrap:wrap;background:var(--panel)}
+  header h1{margin:0;font-size:18px;letter-spacing:.3px}
+  header .goal{color:var(--dim);font-size:13px}
+  header .meta{margin-left:auto;color:var(--dim);font-size:12px}
+  .wrap{padding:20px 24px;max-width:1200px;margin:0 auto}
+  .zone{margin-bottom:26px}
+  .zone>h2{font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--accent);
+           margin:0 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+  .card h3{margin:0 0 10px;font-size:13px;color:var(--txt)}
+  .snapshot{background:var(--panel2);border-left:3px solid var(--accent);
+            padding:12px 14px;border-radius:6px;margin-bottom:16px}
+  ul{margin:6px 0;padding-left:18px}li{margin:3px 0}
+  .muted{color:var(--dim)}
+  .pill{display:inline-block;padding:1px 9px;border-radius:20px;font-size:11px;font-weight:600}
+  .Planned{background:#30363d;color:var(--planned)}
+  .In-Progress{background:#3a2f10;color:var(--progress)}
+  .Done{background:#102a17;color:var(--done)}
+  .Broken{background:#3a1414;color:var(--broken)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+  .rule{display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+  .rule:last-child{border:0}.rule .n{color:var(--broken);font-weight:700}
+  .feat{display:flex;gap:8px;align-items:center;padding:3px 0}
+  .feat .box{color:var(--done)}.feat .box.no{color:var(--dim)}
+  .hist{border-left:2px solid var(--line);padding:0 0 14px 14px;position:relative}
+  .hist:before{content:"";position:absolute;left:-5px;top:4px;width:8px;height:8px;
+               border-radius:50%;background:var(--accent)}
+  .hist .date{color:var(--dim);font-size:12px}
+  .hist .ev{color:var(--dim);font-size:12px;margin-top:4px}
+  .empty{color:var(--dim);font-style:italic;padding:8px 0}
+  .warn{border-color:var(--broken)}
+  .tag{font-size:11px;background:#30363d;border-radius:4px;padding:1px 7px;margin-right:5px}
+  footer{padding:16px 24px;color:var(--dim);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="pname">Command Center</h1>
+  <span class="goal" id="pgoal"></span>
+  <span class="meta" id="pmeta"></span>
+</header>
+<div class="wrap" id="root"></div>
+<footer>Reads <code>command-center/board.js</code> · refresh to update · the AI maintains the board per <code>PROTOCOL.md</code></footer>
+
+<script src="command-center/board.js"></script>
+<script>
+const D = window.COMMAND_CENTER || {};
+const el = (h)=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild;};
+const esc = (s)=>String(s==null?'':s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const empty = (t)=>`<div class="empty">${t}</div>`;
+const list = (arr,fn)=>(arr&&arr.length)?`<ul>${arr.map(fn).join('')}</ul>`:'';
+
+document.getElementById('pname').textContent = (D.project&&D.project.name)||'Command Center';
+document.getElementById('pgoal').textContent = (D.project&&D.project.goal)||'';
+document.getElementById('pmeta').textContent =
+  D.project&&D.project.lastUpdated ? `updated ${D.project.lastUpdated}${D.project.updatedBy?' · '+D.project.updatedBy:''}` : '';
+
+const root = document.getElementById('root');
+
+/* ---- INTENT: guardrails + spec ---- */
+const guardrails = (D.guardrails||[]).map(g=>
+  `<div class="rule"><span class="n">${esc(g.id??'•')}</span><span>${esc(g.rule)}</span></div>`).join('') || empty('No guardrails set.');
+const feats = (D.spec&&D.spec.features||[]).map(f=>
+  `<div class="feat"><span class="box ${f.done?'':'no'}">${f.done?'☑':'☐'}</span><span>${esc(f.name)}</span></div>`).join('') || empty('No features defined.');
+const proposals = (D.spec&&D.spec.proposals||[]);
+root.appendChild(el(`
+<section class="zone"><h2>Intent — what we're building &amp; the limits</h2>
+  <div class="grid">
+    <div class="card"><h3>🛡️ Guardrails <span class="muted">(human-owned)</span></h3>${guardrails}</div>
+    <div class="card"><h3>📋 Spec <span class="muted">(human-owned)</span></h3>
+      ${D.spec&&D.spec.stack?`<div class="muted" style="margin-bottom:8px">Stack: ${esc(D.spec.stack)}</div>`:''}
+      ${feats}
+      ${(D.spec&&D.spec.outOfScope&&D.spec.outOfScope.length)?`<div class="muted" style="margin-top:10px">Out of scope:</div>${list(D.spec.outOfScope,x=>`<li class="muted">${esc(x)}</li>`)}`:''}
+      ${proposals.length?`<div style="margin-top:10px;color:var(--progress)">⏳ Proposals awaiting approval:</div>${list(proposals,x=>`<li>${esc(typeof x==='string'?x:x.text||JSON.stringify(x))}</li>`)}`:''}
+    </div>
+  </div>
+</section>`));
+
+/* ---- STATE: status + history ---- */
+const S = D.status||{};
+const comps = (S.components||[]).map(c=>
+  `<tr><td>${esc(c.name)}</td><td><span class="pill ${esc(c.status)}">${esc(c.status)}</span></td><td class="muted">${esc(c.evidence)}</td></tr>`).join('');
+const compTable = comps?`<table><tr><th>Component</th><th>Status</th><th>Evidence</th></tr>${comps}</table>`:empty('No components tracked yet.');
+const histItems = (D.history||[]).map(h=>`
+  <div class="hist"><div class="date">${esc(h.date)}</div><strong>${esc(h.title)}</strong>
+   ${list(h.changes,x=>`<li>${esc(x)}</li>`)}
+   ${h.evidence?`<div class="ev">📎 ${esc(h.evidence)}</div>`:''}</div>`).join('') || empty('No work logged yet.');
+root.appendChild(el(`
+<section class="zone"><h2>State — where we are</h2>
+  <div class="snapshot">${esc(S.snapshot||'No snapshot.')}</div>
+  <div class="grid">
+    <div class="card"><h3>🧭 Status <span class="muted">(AI-owned, observed)</span></h3>${compTable}
+      ${(S.activeNext&&S.activeNext.length)?`<div class="muted" style="margin-top:10px">Active / Next:</div>${list(S.activeNext,x=>`<li>${esc(x)}</li>`)}`:''}
+      ${(S.knownIssues&&S.knownIssues.length)?`<div style="margin-top:10px;color:var(--broken)">Known issues:</div>${list(S.knownIssues,x=>`<li>${esc(x)}</li>`)}`:''}
+      ${(S.needsConfirmation&&S.needsConfirmation.length)?`<div style="margin-top:10px;color:var(--progress)">⚠ Needs confirmation:</div>${list(S.needsConfirmation,x=>`<li>${esc(x)}</li>`)}`:''}
+    </div>
+    <div class="card"><h3>📜 Work History <span class="muted">(AI-owned, archive)</span></h3>${histItems}</div>
+  </div>
+</section>`));
+
+/* ---- ENGINE ---- */
+const E = D.engine||{};
+const sa = (E.subAgents||[]).map(a=>`<li><span class="tag">${esc(a.status||'?')}</span><strong>${esc(a.name)}</strong> ${a.goodFor?`<span class="muted">— ${esc(a.goodFor)}</span>`:''}</li>`).join('')||empty('No sub-agents registered.');
+root.appendChild(el(`
+<section class="zone"><h2>Engine — how the AI is configured</h2>
+  <div class="grid">
+    <div class="card"><h3>🤖 Sub-agent CLIs</h3><ul>${sa}</ul></div>
+    <div class="card"><h3>🧩 Skills &amp; MCP</h3>
+      ${(E.skills&&E.skills.length)?`<div class="muted">Skills:</div>${list(E.skills,x=>`<li>${esc(x)}</li>`)}`:empty('No skills registered.')}
+      ${(E.mcp&&E.mcp.length)?`<div class="muted" style="margin-top:8px">MCP:</div>${list(E.mcp,x=>`<li>${esc(x)}</li>`)}`:''}
+    </div>
+  </div>
+</section>`));
+</script>
+</body>
+</html>
